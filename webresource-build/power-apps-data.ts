@@ -309,12 +309,6 @@ function idFromEntityUrl(value?: string | null) {
   return match?.[1] || "";
 }
 
-function copyUpload(bytes: Uint8Array) {
-  const copy = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(copy).set(bytes);
-  return copy;
-}
-
 function callFromFetch(res: Response, buffer: ArrayBuffer): DataverseCall {
   return {
     ok: res.ok,
@@ -463,6 +457,8 @@ export function getClient(_info?: unknown) {
 
     async uploadFileToRecord(table: string, id: string, columnName: string, fileName: string, data: Uint8Array) {
       const guid = cleanId(id);
+      const body = new ArrayBuffer(data.byteLength);
+      new Uint8Array(body).set(data);
       try {
         const res = await send(`${entitySet(table)}(${guid})/${columnName}`, {
           method: "PATCH",
@@ -473,7 +469,7 @@ export function getClient(_info?: unknown) {
             "OData-Version": "4.0",
             "x-ms-file-name": fileName,
           },
-          body: copyUpload(data),
+          body,
         });
         if (!res.ok) throw parseErrorText(res.status, res.statusText, res.text);
         return ok(undefined);

@@ -56,37 +56,37 @@ import { DocumentArchiveScreen } from "./ui/archive";
 import { CommunicationAuditScreen, NotificationAuditScreen } from "./ui/audit";
 import { ExecutiveDashboard } from "./ui/dashboard";
 import { ReportScreen } from "./ui/report";
-import { Archive, BarChart3, Bell, BriefcaseBusiness, CalendarDays, ClipboardCheck, FileText, FolderArchive, LayoutDashboard, ListChecks, Mail, Moon, Network, Search, ShieldAlert, Sun, UsersRound } from "lucide-react";
+import { Archive, Bell, BriefcaseBusiness, CalendarClock, FileBarChart, FileSearch, Inbox, Landmark, LayoutDashboard, LayoutGrid, ListTodo, MessagesSquare, Moon, Scale, ScrollText, Search, Siren, Sun, UserRoundPen } from "lucide-react";
 
 const NAV = [
   { area: "ops", group: "COMMAND CENTER", items: [
-    { id: "dashboard", ico: "▦", text: "Executive Dashboard" },
-    { id: "pending", ico: "☑", text: "My Pending Actions" },
+    { id: "dashboard", ico: "▦", text: "Executive Dashboard", short: "Dashboard" },
+    { id: "pending", ico: "☑", text: "My Pending Actions", short: "Pending" },
   ]},
   { area: "ops", group: "COMMUNICATIONS", items: [
-    { id: "intake", ico: "✉", text: "Central Mailbox" },
-    { id: "tracker", ico: "☰", text: "Communication Tracker" },
-    { id: "legal", ico: "⚖", text: "Legal Cases Notification" },
+    { id: "intake", ico: "✉", text: "Central Mailbox", short: "Mailbox" },
+    { id: "tracker", ico: "☰", text: "Communication Tracker", short: "Tracker" },
+    { id: "legal", ico: "⚖", text: "Legal Cases Notification", short: "Legal" },
   ]},
   { area: "comp", group: "LICENSES & CONTRACTS", items: [
-    { id: "licenses", ico: "📄", text: "License & Contract Tracker" },
-    { id: "renewals", ico: "▦", text: "Renewal Calendar" },
-    { id: "risk", ico: "▦", text: "Risk Matrix" },
+    { id: "licenses", ico: "📄", text: "License & Contract Tracker", short: "Licenses" },
+    { id: "renewals", ico: "▦", text: "Renewal Calendar", short: "Renewals" },
+    { id: "risk", ico: "▦", text: "Risk Matrix", short: "Risk" },
   ]},
   { area: "comp", group: "REFERENCE DATA", items: [
-    { id: "draftParties", ico: "✓", text: "Draft Parties" },
-    { id: "parties", ico: "🏛", text: "External Party Master" },
-    { id: "archive", ico: "🗂", text: "Document Archive" },
+    { id: "draftParties", ico: "✓", text: "Draft Parties", short: "Drafts" },
+    { id: "parties", ico: "🏛", text: "External Party Master", short: "Parties" },
+    { id: "archive", ico: "🗂", text: "Document Archive", short: "Archive" },
   ]},
   { area: "gov", group: "ESCALATION & NOTIFICATIONS", items: [
-    { id: "escalation", ico: "▲", text: "Escalation Center" },
-    { id: "notifications", ico: "🔔", text: "Notification Center" },
+    { id: "escalation", ico: "▲", text: "Escalation Center", short: "Escalate" },
+    { id: "notifications", ico: "🔔", text: "Notification Center", short: "Notices" },
   ]},
   { area: "gov", group: "REPORTS", items: [
-    { id: "reports", ico: "📊", text: "Report" },
+    { id: "reports", ico: "📊", text: "Report", short: "Report" },
   ]},
   { area: "gov", group: "AUDIT", items: [
-    { id: "auditComm", ico: "🔍", text: "Communication Audit" },
+    { id: "auditComm", ico: "🔍", text: "Communication Audit", short: "Audit" },
   ]},
 ] as const;
 
@@ -107,20 +107,20 @@ const LATER: ScreenId[] = [];
 function NavIcon({ id }: { id: ScreenId }) {
   const icons: Partial<Record<ScreenId, typeof LayoutDashboard>> = {
     dashboard: LayoutDashboard,
-    pending: ClipboardCheck,
-    intake: Mail,
-    tracker: ListChecks,
-    legal: ShieldAlert,
-    licenses: FileText,
-    renewals: CalendarDays,
-    risk: BarChart3,
-    draftParties: UsersRound,
-    parties: Network,
-    archive: FolderArchive,
-    escalation: Bell,
+    pending: ListTodo,
+    intake: Inbox,
+    tracker: MessagesSquare,
+    legal: Scale,
+    licenses: ScrollText,
+    renewals: CalendarClock,
+    risk: LayoutGrid,
+    draftParties: UserRoundPen,
+    parties: Landmark,
+    archive: Archive,
+    escalation: Siren,
     notifications: Bell,
-    reports: BarChart3,
-    auditComm: Archive,
+    reports: FileBarChart,
+    auditComm: FileSearch,
   };
   const Icon = icons[id] || BriefcaseBusiness;
   return <Icon size={18} strokeWidth={1.7} aria-hidden="true" />;
@@ -336,10 +336,12 @@ export default function App() {
                     type="button"
                     className={`icon-button${screen === item.id ? " is-active" : ""}`}
                     aria-label={item.text}
+                    title={item.text}
                     aria-current={screen === item.id ? "page" : undefined}
                     onClick={() => go(item.id)}
                   >
                     <NavIcon id={item.id} />
+                    <small className="rail-label">{item.short}</small>
                     {item.id === "intake" && unprocessed.length > 0 ? <i className="rail-dot" /> : null}
                     {item.id === "notifications" && unreadNoticeCount > 0 ? <i className="rail-dot" /> : null}
                     {item.id === "escalation" && overdueDocs.length > 0 ? <i className="rail-dot" /> : null}

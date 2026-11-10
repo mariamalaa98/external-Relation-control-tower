@@ -65,9 +65,9 @@ export const FLOWS = {
     filter: "erc_lifecyclestatus eq 4",
   },
   /**
-   * Email only. Threshold, renewal tasks, Reminder sent, and escalation stay in
-   * runLicenseMonitor() (src/data/licenseLogic.ts + store.ts). Do not rebuild
-   * those rules in Power Automate.
+   * Sends the email when a notification row is added, then sets Reminder sent
+   * (erc_remindersent) on the license. The app creates the notification and the
+   * renewal task. It does not mark Reminder sent.
    */
   licenseNotificationEmail: {
     name: "External relations - Send license notification email",

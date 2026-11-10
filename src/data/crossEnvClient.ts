@@ -73,6 +73,7 @@ async function listRows(table: string, options?: QueryOptions) {
   const orderBy = options?.orderBy?.filter(Boolean).join(",") || undefined;
   const expand = Array.isArray(options?.expand) ? options.expand.join(",") : options?.expand;
   const rows: Loose[] = [];
+  const seen = new Set<string>();
   let skiptoken: string | undefined;
   const cap = options?.top;
   for (let page = 0; page < 40; page++) {
@@ -92,12 +93,36 @@ async function listRows(table: string, options?: QueryOptions) {
       skiptoken,
     );
     failed(result);
-    rows.push(...rowsOf(result.data).map(withFormattedNames));
+    const pageRows = rowsOf(result.data).map(withFormattedNames);
+    let fresh = 0;
+    for (const row of pageRows) {
+      const key = recordKey(row);
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      rows.push(row);
+      fresh += 1;
+    }
+    if (pageRows.length > 0 && fresh === 0) break;
     if (cap != null && rows.length >= cap) return rows.slice(0, cap);
     skiptoken = skipTokenFrom(result.data);
     if (!skiptoken) break;
   }
   return rows;
+}
+
+function recordKey(row: Loose) {
+  const skip = new Set(["ownerid", "createdby", "modifiedby", "owninguser", "owningteam", "owningbusinessunit"]);
+  const ids: string[] = [];
+  for (const [key, value] of Object.entries(row)) {
+    if (typeof value !== "string") continue;
+    const logical = key.toLowerCase();
+    if (logical.startsWith("_") || skip.has(logical) || !logical.endsWith("id")) continue;
+    const id = value.replace(/[{}]/g, "");
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      ids.push(`${logical}:${id.toLowerCase()}`);
+    }
+  }
+  return ids.sort().join("|");
 }
 
 function toBase64(bytes: Uint8Array) {
@@ -200,8 +225,11 @@ export function getClient(_info?: unknown) {
     },
 
     async uploadFileToRecord(table: string, id: string, columnName: string, fileName: string, data: Uint8Array) {
+      // Omit the content-type parameter. The connector already adds
+      // application/octet-stream for the binary body, and a second copy makes
+      // Dataverse reject the file.
       const result = await MicrosoftDataverseService.UpdateEntityFileImageFieldContentWithOrganization(
-        "application/octet-stream",
+        undefined as unknown as string,
         ORGANIZATION,
         table,
         id.replace(/[{}]/g, ""),

@@ -35,7 +35,7 @@ html, body {
   min-height: 100vh;
   margin: 0;
   display: grid;
-  grid-template-columns: 94px minmax(0, 1fr);
+  grid-template-columns: 112px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   border: 0;
@@ -117,13 +117,17 @@ html, body {
 
 .icon-button {
   position: relative;
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  padding: 0;
+  width: 84px;
+  height: auto;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px 6px;
   border: 1px solid rgba(255, 255, 255, .74);
-  border-radius: 50%;
+  border-radius: 16px;
   color: #556068;
   background: rgba(255, 255, 255, .64);
   box-shadow: 0 6px 15px rgba(90, 89, 110, .07), inset 0 1px 0 rgba(255, 255, 255, .9);
@@ -131,6 +135,15 @@ html, body {
   font-size: 16px;
   cursor: pointer;
   transition: transform .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.rail-label {
+  display: block;
+  max-width: 76px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0;
+  text-align: center;
 }
 .icon-button:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .92); }
 .icon-button.is-active {
@@ -484,9 +497,9 @@ input:focus, select:focus, .form textarea:focus, .exportbox:focus {
     overflow-x: auto;
     overflow-y: hidden;
   }
-  .nav-item-wrap { flex: 0 0 44px; }
+  .nav-item-wrap { flex: 0 0 76px; }
   .nav-item-wrap > span { display: none !important; }
-  .icon-button { width: 44px; height: 44px; }
+  .icon-button { width: 72px; height: auto; min-height: 56px; }
 
   .app-shell > .topbar {
     position: sticky;

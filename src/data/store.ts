@@ -109,7 +109,7 @@ import type { Erc_licenseandcontractsBase } from "../generated/models/Erc_licens
 import type { Erc_notificationsBase } from "../generated/models/Erc_notificationsModel";
 import type { Erc_renewalsBase } from "../generated/models/Erc_renewalsModel";
 import { attachmentsFromEmailRecord, emailGetOptions, fetchAttachmentContent, listAttachmentsForEmails, mimeFromFileName } from "./emailAttachments";
-import { uploadDataverseFileColumn } from "./dataverseFile";
+import { downloadDataverseAttachedFile, fileNameKey, loadSavedFileNames, uploadDataverseFileColumn } from "./dataverseFile";
 
 let store: Store = {
   source: "local",
@@ -220,8 +220,29 @@ function isGuid(id?: unknown): id is string {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.replace(/[{}]/g, "").trim());
 }
 
+function sameLicense(current: License, next: License) {
+  if (isGuid(current.recordId) || isGuid(next.recordId)) {
+    return isGuid(current.recordId) && isGuid(next.recordId) && sameId(current.recordId, next.recordId);
+  }
+  return current.id === next.id && current.name === next.name && current.expiry === next.expiry;
+}
+
+function uniqueLicenses(docs: License[]) {
+  const seen = new Set<string>();
+  const out: License[] = [];
+  for (const doc of docs) {
+    const key = isGuid(doc.recordId)
+      ? doc.recordId.replace(/[{}]/g, "").toLowerCase()
+      : `local:${doc.id}:${doc.name}:${doc.expiry}:${doc.type}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(doc);
+  }
+  return out;
+}
+
 function replaceDoc(next: License) {
-  store = { ...store, docs: store.docs.map((d) => d.recordId === next.recordId || d.id === next.id ? next : d) };
+  store = { ...store, docs: uniqueLicenses(store.docs.map((d) => sameLicense(d, next) ? next : d)) };
   emit();
   return next;
 }
@@ -251,7 +272,6 @@ function licenseWritableFields(row: License): Partial<Erc_licenseandcontractsBas
     erc_active: row.active !== false,
     erc_daysremaining: row.daysRemaining,
     erc_reminderthreshold: thresholdOf(row),
-    erc_remindersent: !!row.reminderSent,
     erc_isescalated: !!row.isEscalated,
     erc_escalationreason: clip100(row.escalationReason || ""),
     erc_renewalnotes: clip100(row.renewalNotes || ""),
@@ -260,6 +280,28 @@ function licenseWritableFields(row: License): Partial<Erc_licenseandcontractsBas
     ...(row.done ? { erc_renewalcompleted: isoDateTime(row.done) } : {}),
     ...licenseLookupBinds(row),
   };
+}
+
+function withSavedFileNames(docs: License[], archives: ArchiveDoc[], names: Record<string, string>) {
+  return {
+    docs: docs.map((row) => {
+      const saved = names[fileNameKey(row.recordId, LICENSE_FILE_COLUMN)]
+        || names[fileNameKey(row.recordId, "erc_currentdocument")];
+      return saved && !row.currentDocumentName ? { ...row, currentDocumentName: saved } : row;
+    }),
+    archives: archives.map((row) => {
+      const saved = names[fileNameKey(row.recordId, "erc_file")];
+      return saved && !row.fileName ? { ...row, fileName: saved } : row;
+    }),
+  };
+}
+
+async function savedFileNames() {
+  try {
+    return await loadSavedFileNames();
+  } catch {
+    return {} as Record<string, string>;
+  }
 }
 
 async function docFromDataverse(id: string, fallback: License): Promise<License> {
@@ -1368,6 +1410,7 @@ export async function hydrate(useDataverse: boolean) {
   const archives = mappedArchives.flatMap((row) => {
     try { return [mapArchive(row as Parameters<typeof mapArchive>[0])]; } catch { return []; }
   });
+  const named = withSavedFileNames(docs, archives, await savedFileNames());
   const tableAudits = mappedAudits.flatMap((row) => {
     try { return [mapAudit(row as Parameters<typeof mapAudit>[0])]; } catch { return []; }
   });
@@ -1384,14 +1427,14 @@ export async function hydrate(useDataverse: boolean) {
     ...savedAdminRules(),
     parties,
     escalationChains,
-    comms: applyArchiveMeta(mappedComms.map((row) => fillPartyDisplay(row, parties, escalationChains)), archives, audits),
-    docs: docs.map((row) => withDocumentPerson(row, parties, escalationChains)),
+    comms: applyArchiveMeta(mappedComms.map((row) => fillPartyDisplay(row, parties, escalationChains)), named.archives, audits),
+    docs: uniqueLicenses(named.docs.map((row) => withDocumentPerson(row, parties, escalationChains))),
     renewals,
     notices,
-    archives,
+    archives: named.archives,
     audits,
     intake: [],
-    files: filesFromArchives(archives),
+    files: filesFromArchives(named.archives),
     threadByComm: {},
     businessUnits,
     departments,
@@ -1711,7 +1754,10 @@ export async function addComm(input: Omit<Communication, "id" | "recordId" | "lo
   return noticed;
 }
 
-export async function addDoc(input: Omit<License, "id" | "recordId">, file?: File) {
+const FILE_SAVE_DELAY_MS = 4000;
+const LICENSE_FILE_COLUMN = "erc_currentdocument";
+
+export async function addDoc(input: Omit<License, "id" | "recordId">, file?: File, onStatus?: (message: string) => void) {
   const localId = nextLocalDocId();
   const party = store.parties.find((p) => p.id === input.partyId || p.name === input.party);
   const auth = store.parties.find((p) => p.id === input.issuingAuthorityId || p.name === input.auth);
@@ -1739,37 +1785,43 @@ export async function addDoc(input: Omit<License, "id" | "recordId">, file?: Fil
     currentDocumentName: file?.name || input.currentDocumentName,
   });
   if (store.source === "dataverse") {
+    onStatus?.("Saving the record…");
     const created = await Erc_licenseandcontractsService.create({
       ...licenseWritableFields(row),
       erc_remindersent: false,
       erc_isescalated: false,
     } as Omit<Erc_licenseandcontractsBase, "erc_licenseandcontractid">);
-    if (created.data) {
-      row.recordId = created.data.erc_licenseandcontractid;
-      Object.assign(row, await docFromDataverse(created.data.erc_licenseandcontractid, row));
-      if (file) {
-        try {
-          await uploadDataverseFileColumn({
-            entityLogicalName: "erc_licenseandcontract",
-            entitySetName: "erc_licenseandcontracts",
-            recordId: row.recordId,
-            attribute: "erc_currentdocument",
-            file,
-          });
-          Object.assign(row, await docFromDataverse(row.recordId, { ...row, currentDocumentName: file.name }));
-        } catch (err) {
-          const detail = err instanceof Error ? err.message : "unknown error";
-          store = { ...store, docs: [row, ...store.docs] };
-          emit();
-          throw new Error(`Document created, but the file could not be attached. ${detail} Open the record and upload the file again.`);
-        }
+    if (!created.data?.erc_licenseandcontractid) throw new Error("The record was not saved in the table.");
+    row.recordId = created.data.erc_licenseandcontractid;
+    Object.assign(row, await docFromDataverse(created.data.erc_licenseandcontractid, row));
+    store = { ...store, docs: uniqueLicenses([row, ...store.docs]) };
+    emit();
+    if (file && !row.documentUrl?.trim()) {
+      onStatus?.("Record saved. The file will be saved in 4 seconds…");
+      await new Promise((resolve) => setTimeout(resolve, FILE_SAVE_DELAY_MS));
+      onStatus?.("Saving the file on the record…");
+      try {
+        await uploadDataverseFileColumn({
+          entityLogicalName: "erc_licenseandcontract",
+          entitySetName: "erc_licenseandcontracts",
+          recordId: row.recordId,
+          attribute: LICENSE_FILE_COLUMN,
+          file,
+        });
+        const fresh = await docFromDataverse(row.recordId, { ...row, currentDocumentName: file.name });
+        fresh.currentDocumentName = fresh.currentDocumentName || file.name;
+        replaceDoc(fresh);
+        Object.assign(row, fresh);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "unknown error";
+        throw new Error(`Record saved, but the file was not saved. ${detail} Open the record and upload the file again.`);
       }
     }
   } else {
     row.recordId = row.id;
+    store = { ...store, docs: [row, ...store.docs] };
+    emit();
   }
-  store = { ...store, docs: [row, ...store.docs] };
-  emit();
   if (isThresholdReached(row)) await runLicenseMonitor();
   return row;
 }
@@ -1778,6 +1830,9 @@ export async function saveDoc(id: string, extra: Partial<License>) {
   const current = findDoc(id);
   if (!current) throw new Error("Document not found");
   if (docLocked(current)) throw new Error("Renewal cycle is closed");
+  if (extra.documentUrl?.trim() && current.currentDocumentName?.trim()) {
+    throw new Error("A file is saved on this record, so a Document URL cannot be added.");
+  }
   const party = store.parties.find((p) => p.id === extra.partyId || p.name === extra.party);
   const auth = store.parties.find((p) => p.id === extra.issuingAuthorityId || p.name === extra.auth);
   const unit = store.businessUnits.find((u) => u.id === extra.buId || u.name === extra.bu);
@@ -1806,16 +1861,17 @@ export async function saveDoc(id: string, extra: Partial<License>) {
 export async function uploadLicenseFile(id: string, file: File) {
   const current = findDoc(id);
   if (!current) throw new Error("Document not found");
+  if (current.documentUrl?.trim()) throw new Error("A Document URL is saved on this record, so a file cannot be added.");
   if (store.source === "dataverse" && isGuid(current.recordId)) {
     await uploadDataverseFileColumn({
       entityLogicalName: "erc_licenseandcontract",
       entitySetName: "erc_licenseandcontracts",
       recordId: current.recordId,
-      attribute: "erc_currentdocument",
+      attribute: LICENSE_FILE_COLUMN,
       file,
     });
     const fresh = await docFromDataverse(current.recordId, { ...current, currentDocumentName: file.name });
-    return replaceDoc(fresh);
+    return replaceDoc({ ...fresh, currentDocumentName: fresh.currentDocumentName || file.name });
   }
   return replaceDoc({ ...current, currentDocumentName: file.name });
 }
@@ -1826,9 +1882,12 @@ export async function downloadLicenseFile(id: string) {
   if (store.source !== "dataverse" || !isGuid(current.recordId)) {
     throw new Error("File download is only available when connected to Dataverse");
   }
-  const result = await Erc_licenseandcontractsService.downloadFile(current.recordId, "erc_currentdocument");
-  if (!result.data) throw new Error("No current document file on this record");
-  return { name: current.currentDocumentName || "document", bytes: result.data };
+  return downloadDataverseAttachedFile({
+    entitySetName: "erc_licenseandcontracts",
+    recordId: current.recordId,
+    attribute: LICENSE_FILE_COLUMN,
+    fallbackName: current.currentDocumentName || "document",
+  });
 }
 
 export async function ingestEmail(mail: IntakeEmail) {
@@ -2070,9 +2129,9 @@ export async function tickFormulas(now = new Date()) {
         store.archives,
         store.audits,
       ).map((row) => fillPartyDisplay(row, partyList));
-      const docs = (docRows.data || []).flatMap((row) => {
+      const docs = withSavedFileNames((docRows.data || []).flatMap((row) => {
         try { return [applyLicenseFormulas(withDocumentPerson(withOrgNames(mapDoc(row)), partyList))]; } catch { return []; }
-      });
+      }), store.archives, await savedFileNames()).docs;
       const notices = (noticeRows.data || []).flatMap((row) => {
         try { return [mapNotice(row)]; } catch { return []; }
       });
@@ -2080,7 +2139,7 @@ export async function tickFormulas(now = new Date()) {
         ...store,
         parties: partyList,
         comms: comms.length || !(commRows.data || []).length ? comms : store.comms,
-        docs: docs.length || !(docRows.data || []).length ? docs : store.docs,
+        docs: uniqueLicenses(docs.length || !(docRows.data || []).length ? docs : store.docs),
         notices: notices.length || !(noticeRows.data || []).length ? notices : store.notices,
       };
       emit();
@@ -2329,9 +2388,12 @@ export async function addEvidence(rel: string, name: string, by: string, file?: 
 export async function downloadArchiveFile(id: string) {
   const row = store.archives.find((a) => a.id === id || a.recordId === id);
   if (!row?.recordId || store.source !== "dataverse") throw new Error("File is not stored in Dataverse.");
-  const result = await Erc_documentarchivesService.downloadFile(row.recordId, "erc_file");
-  if (!result.data) throw new Error("Could not download the file.");
-  return { name: row.fileName || row.name, bytes: result.data };
+  return downloadDataverseAttachedFile({
+    entitySetName: "erc_documentarchives",
+    recordId: row.recordId,
+    attribute: "erc_file",
+    fallbackName: row.fileName || row.name,
+  });
 }
 
 export async function renewDoc(id: string) {
@@ -2373,7 +2435,6 @@ export async function completeCycle(id: string) {
     done: todayIso(),
     status: "Renewed",
     isOverdue: false,
-    reminderSent: true,
   });
   await persistLicense(next, {
     erc_renewalcompleted: isoDateTime(next.done),
@@ -2389,7 +2450,7 @@ export async function sendRenewalNotice(id: string) {
   const current = store.docs.find((d) => d.id === id || d.recordId === id);
   if (!current) throw new Error("Document not found");
   const forced: License = { ...current, reminderSent: false };
-  store = { ...store, docs: store.docs.map((d) => d.recordId === forced.recordId || d.id === forced.id ? forced : d) };
+  store = { ...store, docs: uniqueLicenses(store.docs.map((d) => sameLicense(d, forced) ? forced : d)) };
   await runLicenseMonitor();
   return store.docs.find((d) => d.id === id || d.recordId === id) || forced;
 }
@@ -2505,6 +2566,11 @@ async function createRenewalTask(doc: License): Promise<Renewal> {
   return row;
 }
 
+function noticeAlreadyQueued(doc: License, type: NoticeType) {
+  const ids = new Set([doc.recordId, doc.id].filter(Boolean));
+  return store.notices.some((notice) => notice.type === type && ids.has(notice.documentId || ""));
+}
+
 async function logNotice(type: NoticeType, doc: License, renewal?: Renewal) {
   const days = doc.daysRemaining ?? 0;
   const ownerId = store.source === "dataverse" ? await userIdByName(doc.owner) : undefined;
@@ -2613,21 +2679,17 @@ export async function runLicenseMonitor() {
           store = { ...store, renewals: store.renewals.map((r) => r.recordId === overdue.recordId || r.id === overdue.id ? overdue : r) };
           emit();
         }
-        if (!doc.reminderSent) {
+        if (!doc.reminderSent && !noticeAlreadyQueued(doc, "Expiry")) {
           const renewal = open || await createRenewalTask(doc);
           if (!open) result.renewals += 1;
           await logNotice("Expiry", doc, renewal);
           result.notices += 1;
           doc = {
             ...doc,
-            reminderSent: true,
-            notified: nowStamp(),
             currentRenewalId: renewal.recordId,
             currentRenewalName: renewal.documentName,
           };
           await persistLicense(doc, {
-            erc_remindersent: true,
-            erc_lastnotified: isoDateTime(todayIso()),
             erc_renewalstatus: renewalChoice("Expired"),
             ...(isGuid(renewal.recordId) ? { "erc_CurrentRenewal@odata.bind": `/erc_renewals(${renewal.recordId})` } : {}),
           });
@@ -2640,7 +2702,7 @@ export async function runLicenseMonitor() {
         continue;
       }
 
-      if (!isThresholdReached(doc) || doc.reminderSent) continue;
+      if (!isThresholdReached(doc) || doc.reminderSent || noticeAlreadyQueued(doc, "Reminder")) continue;
       let renewal = openRenewalFor(doc, store.renewals);
       if (!renewal) {
         renewal = await createRenewalTask(doc);
@@ -2650,15 +2712,11 @@ export async function runLicenseMonitor() {
       result.notices += 1;
       doc = {
         ...doc,
-        reminderSent: true,
-        notified: nowStamp(),
         currentRenewalId: renewal.recordId,
         currentRenewalName: renewal.documentName,
         status: doc.status || "In Progress",
       };
       await persistLicense(doc, {
-        erc_remindersent: true,
-        erc_lastnotified: isoDateTime(todayIso()),
         erc_renewalstatus: renewalChoice("In Progress"),
         ...(isGuid(renewal.recordId) ? { "erc_CurrentRenewal@odata.bind": `/erc_renewals(${renewal.recordId})` } : {}),
       });

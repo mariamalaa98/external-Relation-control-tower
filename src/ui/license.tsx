@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   BUS,
   LICENSE_RENEWAL_STATUSES,
@@ -371,8 +371,8 @@ export function LicenseTracker({
       </div>
       <DataTable
         cols={["Number", "Type", "Document", "External party", "Issue", "Expiry", "Days", "Risk", "Renewal", "Reminder", "Overdue", "Escalated", "Owner", "BU", "Department"]}
-        rows={filtered.map((r) => ({
-          key: r.recordId || r.id,
+        rows={filtered.map((r, index) => ({
+          key: `${r.recordId || r.id}-${index}`,
           onClick: () => onOpen(r),
           cells: [
             <span className="link" key="id">{r.documentNumber || r.id}</span>,
@@ -384,7 +384,7 @@ export function LicenseTracker({
             r.daysRemaining ?? daysBetween(TODAY, r.expiry),
             priBadge(r.risk),
             statusBadge(r.renewalStatus || "Not Started"),
-            flagBadge(!!r.reminderSent || !!r.notified, "Sent", "Not sent"),
+            flagBadge(!!r.reminderSent, "Sent", "Not sent"),
             flagBadge(!!r.isOverdue, "Overdue", "On Track"),
             flagBadge(!!r.isEscalated, "Escalated", "No"),
             r.owner || "—",
@@ -399,8 +399,14 @@ export function LicenseTracker({
 
 export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; onSave: () => void }) {
   const db = useStore();
+  const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [documentUrl, setDocumentUrl] = useState("");
+  const [fileChosen, setFileChosen] = useState(false);
+  const urlBlocksFile = documentUrl.trim().length > 0;
+  const fileBlocksUrl = fileChosen;
   const units = db.businessUnits.length ? db.businessUnits : BUS.map((name) => ({ id: name, name }));
   const [buId, setBuId] = useState(units[0]?.id || "");
   const unitName = units.find((u) => u.id === buId)?.name || "";
@@ -413,9 +419,15 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
     const party = db.parties.find((p) => p.id === partyId);
     const deptId = String(f.get("deptId") || "");
     const dept = db.departments.find((d) => d.id === deptId);
-    const file = (e.currentTarget.elements.namedItem("file") as HTMLInputElement | null)?.files?.[0];
+    const url = documentUrl.trim();
+    const file = fileRef.current?.files?.[0];
+    if (url && file) {
+      setError("A Document URL blocks the file. Clear the URL to attach a file, or clear the file to keep the URL.");
+      return;
+    }
     setBusy(true);
     setError("");
+    setStatus("Saving the record…");
     try {
       await addDoc({
         type: String(f.get("type")) as License["type"],
@@ -429,14 +441,14 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
         risk: "Medium",
         reminderThreshold: Number(f.get("threshold")) || DEFAULT_REMINDER_THRESHOLD,
         renewalNotes: String(f.get("renewalNotes") || "").trim(),
-        documentUrl: String(f.get("documentUrl") || "").trim(),
+        documentUrl: url,
         owner: String(f.get("owner") || ME),
         bu: unitName,
         buId: buId || undefined,
         department: dept?.name,
         departmentId: dept?.id,
         active: String(f.get("active")) !== "false",
-      }, file);
+      }, url ? undefined : file, setStatus);
       onSave();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the document.");
@@ -453,8 +465,8 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
       onClose={onCancel}
       footer={
         <>
-          <button className="btn btn-primary" type="submit" form="license-create" disabled={busy}>Create Document</button>
-          <button className="btn btn-ghost" type="button" onClick={onCancel}>Cancel</button>
+          <button className="btn btn-primary" type="submit" form="license-create" disabled={busy}>{busy ? "Saving…" : "Create Document"}</button>
+          <button className="btn btn-ghost" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
         </>
       }
     >
@@ -496,11 +508,37 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
         </Field>
 
         <div className="mdf-sec">Document</div>
-        <Field label="Document URL" hint="Max 100 characters">
-          <input name="documentUrl" maxLength={100} placeholder="https://" />
+        <Field label="Document URL" hint={fileBlocksUrl ? "Clear the file to enter a URL." : "A URL blocks the file attachment. Max 100 characters."}>
+          <input
+            name="documentUrl"
+            maxLength={100}
+            placeholder="https://"
+            value={documentUrl}
+            disabled={fileBlocksUrl || busy}
+            onChange={(e) => setDocumentUrl(e.target.value)}
+          />
         </Field>
-        <Field label="Current document" hint="Saved after the record is created. Leave empty if you only have a URL.">
-          <input name="file" type="file" />
+        <Field label="File" hint={urlBlocksFile ? "A Document URL is entered, so a file cannot be added." : "The record is saved first. The file is added 4 seconds later."}>
+          <input
+            ref={fileRef}
+            name="file"
+            type="file"
+            disabled={urlBlocksFile || busy}
+            onChange={(e) => setFileChosen(!!e.target.files?.[0])}
+          />
+          {fileChosen ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (fileRef.current) fileRef.current.value = "";
+                setFileChosen(false);
+              }}
+            >
+              Remove file
+            </button>
+          ) : null}
         </Field>
 
         <div className="mdf-sec">Ownership</div>
@@ -519,7 +557,7 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
           </select>
         </Field>
       </form>
-      {error ? <div className="note">{error}</div> : <div className="note">Days remaining, risk, and renewal status are calculated from the expiry date. Renewal status starts as Not Started, becomes In Progress inside the reminder window, and Expired after the expiry date.</div>}
+      {error ? <div className="note">{error}</div> : busy && status ? <div className="note">{status}</div> : <div className="note">Days remaining, risk, and renewal status are calculated from the expiry date. Renewal status starts as Not Started, becomes In Progress inside the reminder window, and Expired after the expiry date.</div>}
     </Overlay>
   );
 }
@@ -764,21 +802,21 @@ export function LicenseRecordForm({
         ) : null}
 
         <div className="mdf-sec">Current document</div>
-        <Field label="Document URL" hint="Max 100 characters">
-          {locked || urlEntered ? (
+        <Field label="Document URL" hint={fileEntered ? "A file is saved, so a URL cannot be added." : "A URL blocks the file attachment. Max 100 characters."}>
+          {locked || urlEntered || fileEntered ? (
             row.documentUrl ? <a href={row.documentUrl} target="_blank" rel="noreferrer">{row.documentUrl}</a> : <div className="readonly-val">—</div>
           ) : (
             <input name="documentUrl" defaultValue="" maxLength={100} disabled={disabled} />
           )}
         </Field>
-        <Field label="Current document file" hint="Stored on the Dataverse file column. Upload after the record exists.">
+        <Field label="File" hint={urlEntered ? "A Document URL is saved, so a file cannot be added." : "Stored on the file column after the record is saved."}>
           <div className="deeplink-row">
             <div className="readonly-val">{row.currentDocumentName || "No file"}</div>
             {row.currentDocumentName ? (
               <button className="btn btn-outline" type="button" disabled={saving} onClick={() => void onDownload()}>Download</button>
             ) : null}
           </div>
-          {!locked && !fileEntered ? <input type="file" disabled={disabled} onChange={(e) => void onUpload(e.target.files?.[0])} /> : null}
+          {!locked && !fileEntered && !urlEntered ? <input type="file" disabled={disabled} onChange={(e) => void onUpload(e.target.files?.[0])} /> : null}
         </Field>
         <Field label="Document Archive" wide hint="A copy stored on erc_documentarchive, separate from the current file column.">
           {relatedArchives.length ? (
