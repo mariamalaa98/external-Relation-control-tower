@@ -459,8 +459,9 @@ export function getClient(_info?: unknown) {
       const guid = cleanId(id);
       const body = new ArrayBuffer(data.byteLength);
       new Uint8Array(body).set(data);
+      const fileNameQuery = `x-ms-file-name=${encodeURIComponent(fileName)}`;
       try {
-        const res = await send(`${entitySet(table)}(${guid})/${columnName}`, {
+        const res = await send(`${entitySet(table)}(${guid})/${columnName}?${fileNameQuery}`, {
           method: "PATCH",
           headers: {
             Accept: "application/json",

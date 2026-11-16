@@ -556,7 +556,7 @@ export function mapDoc(row: Erc_licenseandcontracts): License {
     renewalNotes: row.erc_renewalnotes,
     renewalSlaDate: row.erc_renewalsladate,
     documentUrl: row.erc_documenturl,
-    currentDocumentName: row.erc_currentdocument_name,
+    currentDocumentName: String(rec.erc_file_name || row.erc_currentdocument_name || ""),
     notified: row.erc_lastnotified,
     done: dateOnly(row.erc_renewalcompleted),
     daysRemaining: typeof days === "number" ? Math.round(days) : undefined,

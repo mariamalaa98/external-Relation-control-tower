@@ -9,7 +9,7 @@
     "build:webresource": "vite build --config vite.webresource.config.ts",
     "build:all": "npm run build && npm run build:webresource",
     "preview": "vite preview",
-    "push": "pa app push --non-interactive",
+    "push": "power-apps push",
     "push:dtnew": "node scripts/push-dtnew.mjs"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@microsoft/power-apps-cli": "^0.6.7",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",

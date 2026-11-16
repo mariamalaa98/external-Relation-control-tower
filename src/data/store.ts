@@ -285,8 +285,7 @@ function licenseWritableFields(row: License): Partial<Erc_licenseandcontractsBas
 function withSavedFileNames(docs: License[], archives: ArchiveDoc[], names: Record<string, string>) {
   return {
     docs: docs.map((row) => {
-      const saved = names[fileNameKey(row.recordId, LICENSE_FILE_COLUMN)]
-        || names[fileNameKey(row.recordId, "erc_currentdocument")];
+      const saved = LICENSE_FILE_COLUMNS.map((column) => names[fileNameKey(row.recordId, column)]).find(Boolean);
       return saved && !row.currentDocumentName ? { ...row, currentDocumentName: saved } : row;
     }),
     archives: archives.map((row) => {
@@ -1754,8 +1753,13 @@ export async function addComm(input: Omit<Communication, "id" | "recordId" | "lo
   return noticed;
 }
 
-const FILE_SAVE_DELAY_MS = 4000;
-const LICENSE_FILE_COLUMN = "erc_currentdocument";
+/** The view column labeled "file", plus the original Current Document column. */
+const LICENSE_FILE_COLUMNS = ["erc_file", "erc_currentdocument"] as const;
+/**
+ * A file column cannot be filled on create. The row is saved first, then the
+ * file is written onto that same row after Dataverse has finished creating it.
+ */
+const FILE_SAVE_DELAY_MS = 10000;
 
 export async function addDoc(input: Omit<License, "id" | "recordId">, file?: File, onStatus?: (message: string) => void) {
   const localId = nextLocalDocId();
@@ -1793,27 +1797,28 @@ export async function addDoc(input: Omit<License, "id" | "recordId">, file?: Fil
     } as Omit<Erc_licenseandcontractsBase, "erc_licenseandcontractid">);
     if (!created.data?.erc_licenseandcontractid) throw new Error("The record was not saved in the table.");
     row.recordId = created.data.erc_licenseandcontractid;
+    // The file is not on the row yet. Show its name only after the upload succeeds.
+    row.currentDocumentName = input.currentDocumentName;
     Object.assign(row, await docFromDataverse(created.data.erc_licenseandcontractid, row));
     store = { ...store, docs: uniqueLicenses([row, ...store.docs]) };
     emit();
-    if (file && !row.documentUrl?.trim()) {
-      onStatus?.("Record saved. The file will be saved in 4 seconds…");
-      await new Promise((resolve) => setTimeout(resolve, FILE_SAVE_DELAY_MS));
-      onStatus?.("Saving the file on the record…");
+    if (file && !String(input.documentUrl || "").trim()) {
+      const waitSeconds = FILE_SAVE_DELAY_MS / 1000;
+      for (let left = waitSeconds; left > 0; left -= 1) {
+        onStatus?.(`Record saved. The file will be added to this row in ${left} seconds…`);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      onStatus?.("Adding the file to the saved record…");
       try {
-        await uploadDataverseFileColumn({
-          entityLogicalName: "erc_licenseandcontract",
-          entitySetName: "erc_licenseandcontracts",
-          recordId: row.recordId,
-          attribute: LICENSE_FILE_COLUMN,
-          file,
-        });
+        await uploadLicenseFiles(row.recordId, file);
         const fresh = await docFromDataverse(row.recordId, { ...row, currentDocumentName: file.name });
         fresh.currentDocumentName = fresh.currentDocumentName || file.name;
         replaceDoc(fresh);
         Object.assign(row, fresh);
       } catch (err) {
         const detail = err instanceof Error ? err.message : "unknown error";
+        // The record exists, so still run the reminder check for it.
+        if (isThresholdReached(row)) await runLicenseMonitor().catch(() => undefined);
         throw new Error(`Record saved, but the file was not saved. ${detail} Open the record and upload the file again.`);
       }
     }
@@ -1863,13 +1868,7 @@ export async function uploadLicenseFile(id: string, file: File) {
   if (!current) throw new Error("Document not found");
   if (current.documentUrl?.trim()) throw new Error("A Document URL is saved on this record, so a file cannot be added.");
   if (store.source === "dataverse" && isGuid(current.recordId)) {
-    await uploadDataverseFileColumn({
-      entityLogicalName: "erc_licenseandcontract",
-      entitySetName: "erc_licenseandcontracts",
-      recordId: current.recordId,
-      attribute: LICENSE_FILE_COLUMN,
-      file,
-    });
+    await uploadLicenseFiles(current.recordId, file);
     const fresh = await docFromDataverse(current.recordId, { ...current, currentDocumentName: file.name });
     return replaceDoc({ ...fresh, currentDocumentName: fresh.currentDocumentName || file.name });
   }
@@ -1882,11 +1881,32 @@ export async function downloadLicenseFile(id: string) {
   if (store.source !== "dataverse" || !isGuid(current.recordId)) {
     throw new Error("File download is only available when connected to Dataverse");
   }
-  return downloadDataverseAttachedFile({
+  let lastError = "No file is saved on this record";
+  for (const attribute of LICENSE_FILE_COLUMNS) {
+    try {
+      return await downloadDataverseAttachedFile({
+        entitySetName: "erc_licenseandcontracts",
+        recordId: current.recordId,
+        attribute,
+        fallbackName: current.currentDocumentName || "document",
+      });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : lastError;
+    }
+  }
+  throw new Error(lastError);
+}
+
+/** The license file the table shows. The save is successful only when this column holds the file. */
+const LICENSE_FILE_COLUMN = "erc_file";
+
+async function uploadLicenseFiles(recordId: string, file: File) {
+  await uploadDataverseFileColumn({
+    entityLogicalName: "erc_licenseandcontract",
     entitySetName: "erc_licenseandcontracts",
-    recordId: current.recordId,
+    recordId,
     attribute: LICENSE_FILE_COLUMN,
-    fallbackName: current.currentDocumentName || "document",
+    file,
   });
 }
 

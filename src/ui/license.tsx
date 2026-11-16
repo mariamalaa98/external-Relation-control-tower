@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   BUS,
   LICENSE_RENEWAL_STATUSES,
@@ -399,14 +399,13 @@ export function LicenseTracker({
 
 export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; onSave: () => void }) {
   const db = useStore();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [documentUrl, setDocumentUrl] = useState("");
-  const [fileChosen, setFileChosen] = useState(false);
+  const [chosenFile, setChosenFile] = useState<File | undefined>();
   const urlBlocksFile = documentUrl.trim().length > 0;
-  const fileBlocksUrl = fileChosen;
+  const fileBlocksUrl = !!chosenFile;
   const units = db.businessUnits.length ? db.businessUnits : BUS.map((name) => ({ id: name, name }));
   const [buId, setBuId] = useState(units[0]?.id || "");
   const unitName = units.find((u) => u.id === buId)?.name || "";
@@ -420,7 +419,7 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
     const deptId = String(f.get("deptId") || "");
     const dept = db.departments.find((d) => d.id === deptId);
     const url = documentUrl.trim();
-    const file = fileRef.current?.files?.[0];
+    const file = chosenFile;
     if (url && file) {
       setError("A Document URL blocks the file. Clear the URL to attach a file, or clear the file to keep the URL.");
       return;
@@ -518,23 +517,19 @@ export function LicenseCreateForm({ onCancel, onSave }: { onCancel: () => void; 
             onChange={(e) => setDocumentUrl(e.target.value)}
           />
         </Field>
-        <Field label="File" hint={urlBlocksFile ? "A Document URL is entered, so a file cannot be added." : "The record is saved first. The file is added 4 seconds later."}>
+        <Field label="File" hint={urlBlocksFile ? "A Document URL is entered, so a file cannot be added." : "The row is saved first. About 10 seconds later the file is added to that same row."}>
           <input
-            ref={fileRef}
             name="file"
             type="file"
             disabled={urlBlocksFile || busy}
-            onChange={(e) => setFileChosen(!!e.target.files?.[0])}
+            onChange={(e) => setChosenFile(e.target.files?.[0])}
           />
-          {fileChosen ? (
+          {chosenFile ? (
             <button
               className="btn btn-ghost"
               type="button"
               disabled={busy}
-              onClick={() => {
-                if (fileRef.current) fileRef.current.value = "";
-                setFileChosen(false);
-              }}
+              onClick={() => setChosenFile(undefined)}
             >
               Remove file
             </button>

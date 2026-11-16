@@ -36,8 +36,8 @@ export const FLOWS = {
     /** Skip a communication that is already closed. */
     filter: "erc_lifecyclestatus ne 4",
     /**
-     * Reply Responsible team on the external party: the team group mailbox,
-     * every member, and the team administrator.
+     * Reply Responsible team on the external party: the team group mailbox
+     * and every member. The team owner is not a recipient.
      * The party is read from the saved communication row.
      */
     teamLookup: "erc_externalparty / erc_replyresponsible",
