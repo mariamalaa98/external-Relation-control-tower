@@ -1,7 +1,6 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
-import { PulseFrame } from "./pulseNav.tsx";
 import "./styles.css";
 import "./synapse-shell.css";
 
@@ -33,9 +32,7 @@ export function renderApp() {
   createRoot(el).render(
     <StrictMode>
       <RootError>
-        <PulseFrame>
-          <App />
-        </PulseFrame>
+        <App />
       </RootError>
     </StrictMode>,
   );

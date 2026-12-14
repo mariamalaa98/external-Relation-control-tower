@@ -629,3 +629,129 @@ html, body, #root, .page-stage, .app-shell { width: 100% !important; max-width: 
   .app-shell > .sidebar .sidebar-nav { flex: 1 1 auto; }
   .app-shell > .sidebar .brand-mark { margin-top: auto; }
 }
+
+/* Sections menu: same tokens as the Talent Acquisition design system (exp020-sidenav). */
+.app-shell {
+  --tam-primary: #126e5c;
+  --tam-primary-soft: #d9f3ea;
+  --tam-accent: #82d2ba;
+  --tam-surface: rgba(255, 255, 255, .68);
+  --tam-border: #cbd5e1;
+  --tam-text: #1e293b;
+  --tam-text-2: #475569;
+  --tam-hover: rgba(18, 110, 92, .08);
+  --tam-error: #dc2626;
+  --tam-shadow: 0 13px 28px rgba(82, 82, 100, .11), inset 0 1px 0 rgba(255, 255, 255, .88);
+}
+.dark-mode .app-shell {
+  --tam-primary: #278f76;
+  --tam-primary-soft: rgba(52, 211, 153, .16);
+  --tam-surface: rgba(24, 24, 27, .94);
+  --tam-border: #3f3f46;
+  --tam-text: #f4f4f5;
+  --tam-text-2: #a1a1aa;
+  --tam-hover: rgba(39, 143, 118, .08);
+  --tam-error: #f87171;
+  --tam-shadow: 0 14px 30px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+.nav-group { display: contents; }
+.nav-group-label, .nav-text { display: none; }
+.nav-burger {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .55);
+  border-radius: 50%;
+  color: #25423f;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: 0 5px 14px rgba(2, 54, 53, .035), inset 0 1px 0 rgba(255, 255, 255, .78);
+  cursor: pointer;
+  transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.nav-burger:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .9); box-shadow: 0 8px 20px rgba(2, 54, 53, .07); }
+.nav-burger:focus-visible, .app-shell.nav-open .icon-button:focus-visible { outline: 2px solid var(--tam-primary); outline-offset: 1px; }
+.dark-mode .nav-burger { color: #f4f4f5; background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); }
+
+@media (min-width: 761px) {
+  .app-shell.nav-open { grid-template-columns: 248px minmax(0, 1fr); }
+  .app-shell.nav-open > .sidebar {
+    width: 248px;
+    padding: 22px 0 16px 16px;
+    align-items: stretch;
+    border-right: 0;
+  }
+  .app-shell.nav-open .sidebar-nav {
+    position: sticky;
+    top: 0;
+    flex: 0 1 auto;
+    height: calc(100dvh - 38px);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--tam-border);
+    border-radius: 16px;
+    background:
+      radial-gradient(260px 130px at 4% 0%, color-mix(in srgb, var(--tam-accent) 9%, transparent), transparent 72%),
+      var(--tam-surface);
+    box-shadow: var(--tam-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(110%);
+    backdrop-filter: blur(18px) saturate(110%);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .app-shell.nav-open .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .app-shell.nav-open .nav-item-wrap { display: block; width: 100%; }
+  .app-shell.nav-open .icon-button {
+    width: 100%;
+    min-height: 46px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 12px;
+    color: var(--tam-text);
+    background: transparent;
+    box-shadow: none;
+    font-size: 15px;
+    font-weight: 520;
+    text-align: start;
+  }
+  .app-shell.nav-open .icon-button > svg { flex: none; width: 20px; height: 20px; color: var(--tam-text-2); }
+  .app-shell.nav-open .icon-button:hover { transform: none; background: var(--tam-hover); }
+  .app-shell.nav-open .icon-button.is-active {
+    color: var(--tam-primary);
+    background: var(--tam-primary-soft);
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .app-shell.nav-open .icon-button.is-active > svg { color: var(--tam-primary); }
+  .app-shell.nav-open .rail-label { display: none; }
+  .app-shell.nav-open .nav-text { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell.nav-open .rail-dot { position: static; flex: none; width: 8px; height: 8px; background: var(--tam-error); box-shadow: none; }
+  .dark-mode .app-shell.nav-open .icon-button { color: var(--tam-text); background: transparent; }
+  .dark-mode .app-shell.nav-open .icon-button:hover { background: var(--tam-hover); }
+  .dark-mode .app-shell.nav-open .icon-button.is-active { color: #82d2ba; background: var(--tam-primary-soft); }
+  .dark-mode .app-shell.nav-open .icon-button.is-active > svg { color: #82d2ba; }
+}
+
+/* Phones keep the bottom icon bar; the menu button has nothing to toggle there. */
+@media (max-width: 760px) {
+  .nav-burger { display: none; }
+}
+/* With the menu open, the highlighted item already names the screen; give the header the room. */
+@media (min-width: 761px) and (max-width: 1500px) {
+  .app-shell.nav-open .topbar-context { display: none; }
+}
+
+/* Menu closed with the ☰ button: hide the side menu completely and let the page use the full width. */
+@media (min-width: 761px) {
+  .app-shell:not(.nav-open) { grid-template-columns: minmax(0, 1fr); }
+  .app-shell:not(.nav-open) > .sidebar { display: none !important; }
+  .app-shell:not(.nav-open) > .topbar,
+  .app-shell:not(.nav-open) > .app-content { grid-column: 1; }
+}

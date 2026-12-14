@@ -14,7 +14,6 @@ import { FilterField, Kpi, PageHead } from "./widgets";
 export function ExecutiveDashboard({
   live,
   ready,
-  missing,
   comms,
   docs,
   notices,
@@ -27,7 +26,6 @@ export function ExecutiveDashboard({
 }: {
   live: boolean;
   ready: boolean;
-  missing: string[];
   comms: Communication[];
   docs: License[];
   notices: Notice[];
@@ -103,20 +101,6 @@ export function ExecutiveDashboard({
         <button className="btn btn-outline" type="button" disabled={busy} onClick={onRefresh}>Refresh</button>
         <button className="btn btn-outline" type="button" onClick={exportExcel}>{exportLabel(from, to)}</button>
       </PageHead>
-      {missing.length ? (
-        <div className="banner warn">
-          {live && ready
-            ? <>Some live data is incomplete:</>
-            : <>Dashboard is waiting on real Dataverse data:</>}
-          <ul className="gaps">
-            {missing.map((item) => <li key={item}>{item}</li>)}
-          </ul>
-        </div>
-      ) : (
-        <div className="callout">
-          Filter by a type such as <b>Insurance</b> and a date range to see how many communications are <b>open</b> versus <b>closed</b>, and how many have not been replied to. Export Excel uses the same filter.
-        </div>
-      )}
       <div className="filters">
         <FilterField label="From">
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />

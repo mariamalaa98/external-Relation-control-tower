@@ -1,5 +1,4 @@
 ﻿import { Component, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { openPulseNavigation } from "./pulseNav.tsx";
 import {
   BUS,
   CATS,
@@ -16,6 +15,7 @@ import {
 } from "./data/types";
 import {
   ME,
+  ME_EMAIL,
   TODAY,
   addComm,
   acceptParty,
@@ -56,7 +56,7 @@ import { DocumentArchiveScreen } from "./ui/archive";
 import { CommunicationAuditScreen, NotificationAuditScreen } from "./ui/audit";
 import { ExecutiveDashboard } from "./ui/dashboard";
 import { ReportScreen } from "./ui/report";
-import { Archive, Bell, BriefcaseBusiness, CalendarClock, FileBarChart, FileSearch, Inbox, Landmark, LayoutDashboard, LayoutGrid, ListTodo, MessagesSquare, Moon, Scale, ScrollText, Search, Siren, Sun, UserRoundPen } from "lucide-react";
+import { Archive, Bell, BriefcaseBusiness, CalendarClock, FileBarChart, FileSearch, Inbox, Landmark, LayoutDashboard, LayoutGrid, ListTodo, Menu, MessagesSquare, Moon, Scale, ScrollText, Search, Siren, Sun, UserRoundPen } from "lucide-react";
 
 const NAV = [
   { area: "ops", group: "COMMAND CENTER", items: [
@@ -126,43 +126,6 @@ function NavIcon({ id }: { id: ScreenId }) {
   return <Icon size={18} strokeWidth={1.7} aria-hidden="true" />;
 }
 
-function dashboardMissing(opts: {
-  live: boolean;
-  ready: boolean;
-  error?: string;
-  warnings?: string[];
-  comms: Communication[];
-  docs: License[];
-  parties: { email?: string; domain?: string }[];
-}) {
-  if (!opts.ready) return ["Still loading Dataverse. Dashboard numbers are not ready yet."];
-  if (!opts.live) {
-    return [opts.error
-      ? `Not connected to live Dataverse (${opts.error}). Refresh after opening the app with pa app run.`
-      : "Not connected to live Dataverse. Open this app with pa app run so the dashboard can read the erc_ tables."];
-  }
-  const gaps = [...(opts.warnings || [])];
-  const noOwner = opts.comms.filter((c) => !c.owner?.trim()).length;
-  const noParty = opts.comms.filter((c) => !c.partyId && !c.party?.trim()).length;
-  const noCat = opts.comms.filter((c) => !c.categoryAssigned).length;
-  const noDue = opts.comms.filter((c) => !c.due?.trim()).length;
-  const noSla = opts.comms.filter((c) => !c.slaId && !c.slaName?.trim()).length;
-  const docOwner = opts.docs.filter((d) => !d.owner?.trim()).length;
-  const docExpiry = opts.docs.filter((d) => !d.expiry?.trim()).length;
-  const docParty = opts.docs.filter((d) => !d.partyId && !d.party?.trim()).length;
-  const partyContact = opts.parties.filter((p) => !p.email?.trim() && !p.domain?.trim()).length;
-  if (noOwner) gaps.push(`${noOwner} communication${noOwner === 1 ? "" : "s"} missing Owner.`);
-  if (noParty) gaps.push(`${noParty} communication${noParty === 1 ? "" : "s"} missing External Party.`);
-  if (noCat) gaps.push(`${noCat} communication${noCat === 1 ? "" : "s"} missing Category.`);
-  if (noDue) gaps.push(`${noDue} communication${noDue === 1 ? "" : "s"} missing Due Date.`);
-  if (noSla) gaps.push(`${noSla} communication${noSla === 1 ? "" : "s"} missing SLA.`);
-  if (docOwner) gaps.push(`${docOwner} license/contract${docOwner === 1 ? "" : "s"} missing Owner.`);
-  if (docExpiry) gaps.push(`${docExpiry} license/contract${docExpiry === 1 ? "" : "s"} missing Expiry Date.`);
-  if (docParty) gaps.push(`${docParty} license/contract${docParty === 1 ? "" : "s"} missing External Party.`);
-  if (partyContact) gaps.push(`${partyContact} external part${partyContact === 1 ? "y" : "ies"} missing email and domain.`);
-  return gaps;
-}
-
 class OverlayError extends Component<{ children: ReactNode; onReset: () => void }, { message: string }> {
   state = { message: "" };
   static getDerivedStateFromError(err: Error) {
@@ -211,6 +174,15 @@ export default function App() {
   const [orgBu, setOrgBu] = useState("All");
   const [orgDept, setOrgDept] = useState("All");
   const [darkMode, setDarkMode] = useState(false);
+  const [navOpen, setNavOpen] = useState(() => {
+    try { return localStorage.getItem("er-nav-open") !== "0"; } catch { return true; }
+  });
+  function toggleNav() {
+    setNavOpen((open) => {
+      try { localStorage.setItem("er-nav-open", open ? "0" : "1"); } catch { /* storage blocked */ }
+      return !open;
+    });
+  }
   const lastDeepLink = useRef("");
 
   useEffect(() => {
@@ -305,60 +277,61 @@ export default function App() {
   );
   const pending = db.comms.filter((c) => c.status !== "Closed" && (c.status === "In Progress" || !c.isEscalated));
   const live = db.source === "dataverse";
-  const missing = dashboardMissing({
-    live,
-    ready: db.ready,
-    error: db.error,
-    warnings: db.warnings,
-    comms: scopedComms,
-    docs: scopedDocs,
-    parties: scopedParties,
-  });
   const unprocessed = db.intake.filter((x) => x.status !== "Routed");
   const unreadNoticeCount = unreadNotices((db.notices || []).filter((n) => scopedDocs.some((d) => d.recordId === n.documentId || d.id === n.documentId || (!!n.documentName && d.name === n.documentName)))).length;
   const overdueDocs = scopedDocs.filter((d) => d.isOverdue && !d.done);
   const liveDrawer = drawer ? db.comms.find((c) => c.id === drawer.id || c.recordId === drawer.recordId) || drawer : null;
   const areaLabel = AREAS.find((item) => item.id === area)?.label ?? "";
   const screenLabel = NAV.flatMap((group) => [...group.items]).find((item) => item.id === screen)?.text ?? "";
-  const railItems = NAV.filter((group) => group.area === area).flatMap((group) => [...group.items]);
+  const railGroups = NAV.filter((group) => group.area === area);
+  const railDot = (id: ScreenId) =>
+    (id === "intake" && unprocessed.length > 0) ||
+    (id === "notifications" && unreadNoticeCount > 0) ||
+    (id === "escalation" && overdueDocs.length > 0);
 
   return (
     <>
       <div className="page-stage">
         <div className="ambient ambient-one" />
         <div className="ambient ambient-two" />
-        <div className="app-shell">
+        <div className={`app-shell${navOpen ? " nav-open" : ""}`}>
           <aside className="sidebar">
             <nav className="sidebar-nav" aria-label={areaLabel}>
-              {railItems.map((item) => (
-                <div className="nav-item-wrap" key={item.id}>
-                  <button
-                    type="button"
-                    className={`icon-button${screen === item.id ? " is-active" : ""}`}
-                    aria-label={item.text}
-                    title={item.text}
-                    aria-current={screen === item.id ? "page" : undefined}
-                    onClick={() => go(item.id)}
-                  >
-                    <NavIcon id={item.id} />
-                    <small className="rail-label">{item.short}</small>
-                    {item.id === "intake" && unprocessed.length > 0 ? <i className="rail-dot" /> : null}
-                    {item.id === "notifications" && unreadNoticeCount > 0 ? <i className="rail-dot" /> : null}
-                    {item.id === "escalation" && overdueDocs.length > 0 ? <i className="rail-dot" /> : null}
-                  </button>
-                  <span>{item.text}</span>
+              {railGroups.map((group) => (
+                <div className="nav-group" key={group.group}>
+                  {group.items.map((item) => (
+                    <div className="nav-item-wrap" key={item.id}>
+                      <button
+                        type="button"
+                        className={`icon-button${screen === item.id ? " is-active" : ""}`}
+                        aria-label={item.text}
+                        title={navOpen ? undefined : item.text}
+                        aria-current={screen === item.id ? "page" : undefined}
+                        onClick={() => go(item.id)}
+                      >
+                        <NavIcon id={item.id} />
+                        <small className="rail-label">{item.short}</small>
+                        <span className="nav-text">{item.text}</span>
+                        {railDot(item.id) ? <i className="rail-dot" /> : null}
+                      </button>
+                      {navOpen ? null : <span>{item.text}</span>}
+                    </div>
+                  ))}
                 </div>
               ))}
             </nav>
-            <button type="button" className="brand-mark" title="Andalusia Pulse" aria-label="Open Andalusia Pulse" onClick={openPulseNavigation}>
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m12 3 8.5 4.6L12 12.2 3.5 7.6 12 3Z" />
-                <path d="m3.5 12 8.5 4.6L20.5 12" />
-                <path d="m3.5 16.4 8.5 4.6 8.5-4.6" />
-              </svg>
-            </button>
           </aside>
           <header className="topbar">
+            <button
+              type="button"
+              className="nav-burger"
+              aria-label={navOpen ? "Hide sections menu" : "Show sections menu"}
+              aria-expanded={navOpen}
+              title={navOpen ? "Hide sections menu" : "Show sections menu"}
+              onClick={toggleNav}
+            >
+              <Menu size={20} strokeWidth={1.8} aria-hidden="true" />
+            </button>
             <div className="brand-lockup">
               <strong>Andalusia Pulse</strong>
               <small>External Relations</small>
@@ -401,9 +374,9 @@ export default function App() {
                 <span className={darkMode ? "theme-active" : ""}><Moon size={15} strokeWidth={1.8} aria-hidden="true" /></span>
               </button>
               <div className="profile-chip">
-                <div className="profile-avatar">MA</div>
+                <div className="profile-avatar">{ME.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?"}</div>
                 <div>
-                  <strong>{ME}</strong>
+                  <strong title={ME_EMAIL || undefined}>{ME}</strong>
                   <span>External Relations</span>
                 </div>
               </div>
@@ -431,7 +404,6 @@ export default function App() {
             <ExecutiveDashboard
               live={live}
               ready={db.ready}
-              missing={missing}
               comms={scopedComms}
               docs={scopedDocs}
               notices={db.notices}

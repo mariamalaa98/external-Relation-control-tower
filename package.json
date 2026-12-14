@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:webresource": "vite build --config vite.webresource.config.ts",
+    "build:webresource": "vite build --config Webresource/kit/vite.webresource.config.ts",
     "build:all": "npm run build && npm run build:webresource",
     "preview": "vite preview",
     "push": "power-apps push",
@@ -15,7 +15,6 @@
   "dependencies": {
     "@microsoft/power-apps": "^1.2.5",
     "lucide-react": "^1.68.0",
-    "pulse-shared-navigation": "github:AmrMousaa/PulseSharedNavigation#v1.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
@@ -26,6 +25,12 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
     "typescript": "~5.9.3",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "allowScripts": {
+    "keytar@7.9.0": true,
+    "@azure/msal-node-runtime@0.18.2": true,
+    "@azure/msal-node-extensions@1.5.17": true
   }
 }

@@ -1995,7 +1995,7 @@ export async function simulateInboundEmail(from: string, subj: string, opts: { t
     match: party?.name || "",
     cat,
     pri: asPriority(pri),
-    owner: party?.owner || "Mariam Alaa",
+    owner: party?.owner || ME,
     status: "New",
     inReplyTo: opts.inReplyTo,
     conversationIndex: opts.conversationIndex || (opts.inReplyTo ? store.comms.find((c) => c.id === opts.inReplyTo || c.recordId === opts.inReplyTo)?.conversationIndex : undefined) || `thread-EML-${Date.now()}`,
@@ -2751,7 +2751,16 @@ export async function runLicenseMonitor() {
   return result;
 }
 
-export const ME = "Mariam Alaa";
+/** Name of the signed-in user. Filled from the Power Apps / Dataverse context at start-up. */
+export let ME = "Current user";
+export let ME_EMAIL = "";
+export function setCurrentUser(user: { fullName?: string; userPrincipalName?: string } | undefined) {
+  const name = String(user?.fullName || "").trim();
+  const upn = String(user?.userPrincipalName || "").trim();
+  if (name) ME = name;
+  else if (upn) ME = upn.split("@")[0];
+  if (upn) ME_EMAIL = upn;
+}
 export { addDays, daysBetween, slaState, docState, todayIso, nowStamp, needsEvidence, applyFormulaFields, summarizeMonitor, dateOnly };
 export { communicationDeepLink, communicationPlayUrl, parseCommunicationDeepLink, copyText, COMM_DEEP_LINK_PARAM, cleanRecordGuid, setHostQueryParams, syncHostQueryFromWindow } from "./deeplink";
 export { canAutoEscalate, isAlreadyEscalated, formatDateTime, overdueLabel, escalatedLabel, yesNo, OVERDUE_HOURS } from "./communicationLogic";

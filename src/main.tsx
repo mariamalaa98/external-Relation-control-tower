@@ -1,6 +1,6 @@
 import { getContext } from "@microsoft/power-apps/app";
 import { renderApp } from "./boot";
-import { hydrate, setHostQueryParams, syncHostQueryFromWindow } from "./data/store";
+import { hydrate, setCurrentUser, setHostQueryParams, syncHostQueryFromWindow } from "./data/store";
 
 function withTimeout<T>(work: Promise<T>, ms: number) {
   return new Promise<T>((resolve, reject) => {
@@ -17,6 +17,7 @@ async function connectDataverse() {
     const ctx = await withTimeout(getContext(), 8000);
     const params = (ctx as { app?: { queryParams?: Record<string, string> } })?.app?.queryParams;
     setHostQueryParams(params);
+    setCurrentUser((ctx as { user?: { fullName?: string; userPrincipalName?: string } })?.user);
     return true;
   } catch {
     return false;
