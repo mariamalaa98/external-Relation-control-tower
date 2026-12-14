@@ -104,6 +104,21 @@ type ScreenId = (typeof NAV)[number]["items"][number]["id"];
 type AreaId = (typeof AREAS)[number]["id"];
 const LATER: ScreenId[] = [];
 
+/** Version data stamped at build time (see Webresource/kit/buildInfo.ts). */
+function AppVersion() {
+  const built = new Date(__APP_BUILD_TIME__);
+  const date = Number.isNaN(built.getTime())
+    ? ""
+    : built.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const details = [__APP_COMMIT__ && `Build ${__APP_COMMIT__}`, date].filter(Boolean).join(" · ");
+  return (
+    <div className="app-version" title={`${__APP_TARGET__} v${__APP_VERSION__}${details ? ` (${details})` : ""}`}>
+      <strong>{__APP_TARGET__} v{__APP_VERSION__}</strong>
+      {details ? <span>{details}</span> : null}
+    </div>
+  );
+}
+
 function NavIcon({ id }: { id: ScreenId }) {
   const icons: Partial<Record<ScreenId, typeof LayoutDashboard>> = {
     dashboard: LayoutDashboard,
@@ -319,6 +334,7 @@ export default function App() {
                   ))}
                 </div>
               ))}
+              <AppVersion />
             </nav>
           </aside>
           <header className="topbar">

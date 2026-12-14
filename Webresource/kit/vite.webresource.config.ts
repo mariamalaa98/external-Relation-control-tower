@@ -16,6 +16,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import { buildInfoDefines } from './buildInfo';
 
 const kitDir = path.dirname(fileURLToPath(import.meta.url));
 // The kit lives in <project>/Webresource/kit/: walk up to the project root (the folder with power.config.json / package.json).
@@ -89,7 +90,7 @@ export default defineConfig({
       { find: /^@microsoft\/power-apps\/data$/, replacement: path.resolve(kitDir, 'shims/power-apps-data.ts') },
     ],
   },
-  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  define: { 'process.env.NODE_ENV': JSON.stringify('production'), ...buildInfoDefines(root, 'Web resource') },
   build: {
     // Everything lives in Webresource/: index.html (built), MIGRATION-REPORT.md and kit/.
     // emptyOutDir must stay false, or the build would delete the kit and the report.
